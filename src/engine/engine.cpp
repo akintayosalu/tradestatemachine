@@ -192,6 +192,46 @@ static void appendBug(std::string& out, uint64_t orderId, std::optional<Event> e
     out += "\n";
 }
 
+void appendAdd(std::string* marketData, const Order& o, uint64_t seq) {
+    if (marketData == nullptr) {
+        return;  // no market data requested
+    }
+    *marketData += "ADD seq=" + std::to_string(seq) +
+                   " orderId=" + std::to_string(o.getOrderId()) +
+                   " side=" + std::string(to_string(o.getSide())) +
+                   " px=" + std::to_string(o.getPrice()) +
+                   " qty=" + std::to_string(o.getRemaining()) + "\n";
+}
+
+void appendModify(std::string* marketData, const Order& o, uint64_t seq, uint64_t oldOrderId) {
+    if (marketData == nullptr) {
+        return;  // no market data requested
+    }
+    *marketData += "MODIFY seq=" + std::to_string(seq) +
+                   " orderId=" + std::to_string(oldOrderId) +
+                   " newOrderId=" + std::to_string(o.getOrderId()) +
+                   " qty=" + std::to_string(o.getRemaining()) + "\n";
+}
+
+void appendExec(std::string* marketData, const Order& o, uint64_t qty, uint64_t seq, uint64_t tradeId) {
+    if (marketData == nullptr) {
+        return;  // no market data requested
+    }
+    *marketData += "EXEC seq=" + std::to_string(seq) +
+                   " orderId=" + std::to_string(o.getOrderId()) +
+                   " qty=" + std::to_string(qty) +
+                   " px=" + std::to_string(o.getPrice()) +
+                   " tradeId=" + std::to_string(tradeId) + "\n";
+}
+
+void appendDelete(std::string* marketData, const Order& o, uint64_t seq) {
+    if (marketData == nullptr) {
+        return;  // no market data requested
+    }
+    *marketData += "DELETE seq=" + std::to_string(seq) +
+                   " orderId=" + std::to_string(o.getOrderId()) + "\n";
+}
+
 // ---------------------------------------------------------------------------
 // Engine
 // ---------------------------------------------------------------------------
@@ -278,6 +318,7 @@ bool Engine::onCancel(const Request& request, std::string& out) {
         return false;
     }
     appendState(out, *requestedOrder);
+    appendDelete(marketData, *requestedOrder, nextMdSeq++);
     return true;
 }
 
@@ -325,6 +366,7 @@ bool Engine::onReplace(const Request& request, std::string& out) {
             return false;
         }
         appendState(out, *newOrder);
+        appendModify(marketData, *newOrder, nextMdSeq++, current->getOrderId());
         return true;
     } else {
         // replace that loses priority: remove old, then match new
@@ -332,6 +374,7 @@ bool Engine::onReplace(const Request& request, std::string& out) {
             appendBug(out, current->getOrderId());
             return false;
         }
+        appendDelete(marketData, *current, nextMdSeq++);
 
         return matchAndReport(newOrder->getOrderId(), out);
     }
@@ -353,6 +396,7 @@ bool Engine::matchAndReport(uint64_t orderId, std::string& out) {
                " px=" + std::to_string(trade.price) +
                " qty=" + std::to_string(trade.qty) + "\n";
         appendState(out, *resting);
+        appendExec(marketData, *resting, trade.qty, nextMdSeq++, trade.tradeId);
     }
 
     if (result.bug.has_value()) {  // trades so far, then BUG; the order's state can't be trusted
@@ -361,6 +405,7 @@ bool Engine::matchAndReport(uint64_t orderId, std::string& out) {
     }
 
     appendState(out, *store.find(orderId));
+    // appendNew(marketData, *store.find(orderId), nextMdSeq++);
     return true;
 }
 
