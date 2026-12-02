@@ -5,7 +5,7 @@ a log of execution reports, **byte-for-byte identical every time it runs**.
 Project 1 of a small exchange-infrastructure series (next: primary/standby
 failover, then a market-data feed).
 
-**~970k requests/s · p50 1.0 µs · p99 2.9 µs** (Apple M2, single thread; [details](docs/benchmarks.md))
+**~810k requests/s · p50 1.2 µs · p99 3.5 µs** (Apple M2, single thread; [details](docs/benchmarks.md))
 
 ## What it does
 
@@ -13,8 +13,9 @@ failover, then a market-data feed).
   version, priority kept only if the price is unchanged and the size goes down).
 - **Matching:** price-time priority; trades at the resting order's price;
   market orders take what's there and the rest is cancelled.
-- **Input/output:** plain-text request log in, execution reports out
-  (`ACCEPT`, `REJECT`, `TRADE`, `STATE`). [Format](docs/io_format.md)
+- **Input/output:** plain-text request log in; out come execution reports
+  (`ACCEPT`, `REJECT`, `TRADE`, `STATE`) and an L3 market-data feed
+  (`ADD`, `EXEC`, `MODIFY`, `DELETE`, sequenced). [Format](docs/io_format.md)
 
 ```
 NEW clOrdId=201 side=Sell type=Limit px=10100 qty=30     ACCEPT request=New clOrdId=201 orderId=1
@@ -54,11 +55,11 @@ New to the trading terms? See the [glossary](docs/glossary.md).
 ## Performance
 
 1M-request synthetic workload (45% limit, 5% market, 35% cancel, 15% replace),
-median of 5 runs, including parsing and output formatting:
+median of 5 runs, including parsing, execution reports and market data:
 
 | p50 | p99 | p99.9 | p99.99 |
 |-----|-----|-------|--------|
-| 1.0 µs | 2.9 µs | 5.8 µs | 16 µs |
+| 1.2 µs | 3.5 µs | 7.0 µs | 13 µs |
 
 The benchmark found rare 1-5 ms spikes that recur on the same requests at
 doubling intervals: hash maps rehashing as they grow. Logged as the first
@@ -73,7 +74,7 @@ make                 # build build/debug/app
 make test            # run the tests        (make test FILTER=match: for a subset)
 make test-asan       # tests under AddressSanitizer + UBSan
 make bench           # release-build benchmark
-./build/debug/app tests/data/golden_basic.in
+./build/debug/app tests/data/golden_basic.in md.log   # reports to stdout, market data to md.log
 ```
 
 ## Layout

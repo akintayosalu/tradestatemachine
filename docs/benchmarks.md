@@ -89,3 +89,8 @@ the maps up front, or a map that grows incrementally. Logged in
 | date       | change                  | req/s  | p50   | p99   | p99.9 | p99.99 | max     | notes |
 |------------|-------------------------|--------|-------|-------|-------|--------|---------|-------|
 | 2026-11-25 | v1 baseline             | 972k   | 1,000 | 2,917 | 5,791 | 16,083 | 2.69 ms | rehash spikes, see above |
+| 2026-12-01 | + L3 market data        | 810k   | 1,167 | 3,458 | 7,041 | 12,625 | 7.95 ms | every request also formats its ADD/EXEC/MODIFY/DELETE lines: ~+170 ns at p50, -17% throughput. Same 5 rehash spikes. |
+
+The market-data row is the current state of the engine (v1 complete). Its cost
+is string formatting, the same kind as the execution reports: a natural target
+alongside the parsing note in `todo/order_book.txt` section 4.
