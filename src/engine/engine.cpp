@@ -192,7 +192,7 @@ static void appendBug(std::string& out, uint64_t orderId, std::optional<Event> e
     out += "\n";
 }
 
-void appendAdd(std::string* marketData, const Order& o, uint64_t seq) {
+static void appendAdd(std::string* marketData, const Order& o, uint64_t seq) {
     if (marketData == nullptr) {
         return;  // no market data requested
     }
@@ -203,7 +203,7 @@ void appendAdd(std::string* marketData, const Order& o, uint64_t seq) {
                    " qty=" + std::to_string(o.getRemaining()) + "\n";
 }
 
-void appendModify(std::string* marketData, const Order& o, uint64_t seq, uint64_t oldOrderId) {
+static void appendModify(std::string* marketData, const Order& o, uint64_t seq, uint64_t oldOrderId) {
     if (marketData == nullptr) {
         return;  // no market data requested
     }
@@ -213,7 +213,7 @@ void appendModify(std::string* marketData, const Order& o, uint64_t seq, uint64_
                    " qty=" + std::to_string(o.getRemaining()) + "\n";
 }
 
-void appendExec(std::string* marketData, const Order& o, uint64_t qty, uint64_t seq, uint64_t tradeId) {
+static void appendExec(std::string* marketData, const Order& o, uint64_t qty, uint64_t seq, uint64_t tradeId) {
     if (marketData == nullptr) {
         return;  // no market data requested
     }
@@ -224,7 +224,7 @@ void appendExec(std::string* marketData, const Order& o, uint64_t qty, uint64_t 
                    " tradeId=" + std::to_string(tradeId) + "\n";
 }
 
-void appendDelete(std::string* marketData, const Order& o, uint64_t seq) {
+static void appendDelete(std::string* marketData, const Order& o, uint64_t seq) {
     if (marketData == nullptr) {
         return;  // no market data requested
     }
@@ -243,10 +243,6 @@ bool Engine::process(std::string_view line, std::string& out) {
 
 bool Engine::process(std::string_view line, std::string& out, std::string& md) {
     marketData = &md;  // the handlers publish through this pointer
-    // TODO (market data, docs/io_format.md "Market data"): publish ADD / EXEC /
-    // MODIFY / DELETE lines from the handlers, each with seq=nextMdSeq++.
-    // Suggested: one small helper per line kind, like appendState.
-    (void)nextMdSeq;  // placeholder: remove once the helpers use it
 
     ++lineNumber;  // every line counts, including skipped and malformed ones
     if (line.empty() || line[0] == '#') {
@@ -405,7 +401,11 @@ bool Engine::matchAndReport(uint64_t orderId, std::string& out) {
     }
 
     appendState(out, *store.find(orderId));
-    // appendNew(marketData, *store.find(orderId), nextMdSeq++);
+     // only live orders are in the book, so only they get ADD
+    if (book.contains(orderId)) {
+        appendAdd(marketData, *store.find(orderId), nextMdSeq++);
+    }
+   
     return true;
 }
 
