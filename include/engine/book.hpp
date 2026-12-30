@@ -16,6 +16,7 @@
 #include <engine/types.hpp>
 #include <map>
 #include <list>
+#include <unordered_map>
 
 struct Handle {
     OrderSide side;

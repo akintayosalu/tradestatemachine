@@ -27,5 +27,5 @@ from any static host.
 | `index.html` | the page |
 | `check.cpp`, `check.mjs` | `make viz-check` |
 
-The engine code is unchanged. Speed in the browser is not the benchmark: it
+Speed in the browser is not the benchmark: it
 includes rebuilding the book and drawing (see `docs/benchmarks.md` for that).

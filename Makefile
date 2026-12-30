@@ -142,11 +142,9 @@ viz: $(VIZ_OUT)/engine.js $(VIZ_OUT)/index.html
 
 # SINGLE_FILE puts the WebAssembly inside engine.js, so the page also works
 # when opened straight from disk, with no web server.
-# -include: book.hpp and store.hpp use std::unordered_map without including it,
-# which Apple's library forgives and Emscripten's doesn't.
 $(VIZ_OUT)/engine.js: $(VIZ_DEPS) viz/wasm.cpp
 	@mkdir -p $(@D)
-	em++ $(VIZ_FLAGS) -include unordered_map -Wno-missing-designated-field-initializers $(VIZ_SRCS) viz/wasm.cpp -o $@ -sSINGLE_FILE -sMODULARIZE \
+	em++ $(VIZ_FLAGS) -Wno-missing-designated-field-initializers $(VIZ_SRCS) viz/wasm.cpp -o $@ -sSINGLE_FILE -sMODULARIZE \
 	  -sEXPORT_NAME=createEngine -sALLOW_MEMORY_GROWTH -sENVIRONMENT=web,node \
 	  -sEXPORTED_RUNTIME_METHODS=ccall
 
