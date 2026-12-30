@@ -31,7 +31,6 @@ jobs:
           git checkout -q 5ae2b4675db7bf3f066f9b2c74f6e45837e2c0dd # 7.0.5
           ./emsdk install 7.0.5
           ./emsdk activate 7.0.5
-          echo "$RUNNER_TEMP/emsdk" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/emsdk/upstream/emscripten" >> "$GITHUB_PATH"
 
       - name: Build the page and compare it with the native engine
