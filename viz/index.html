@@ -34,6 +34,10 @@
   .howto { margin: 8px 0 0; padding-left: 20px; display: flex; flex-wrap: wrap; gap: 2px 32px; }
   .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
   .controls button { min-width: 72px; }
+  .stepper { display: flex; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  .stepper button { border: 0; border-right: 1px solid var(--line); border-radius: 5px 0 0 5px; }
+  .stepper label { padding-left: 10px; font-size: 13px; }
+  .stepper select { border: 0; padding-left: 6px; }
   .progress { flex: 1 1 260px; display: flex; gap: 10px; align-items: center; }
   progress { flex: 1; height: 6px; accent-color: var(--ink); }
   #count { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -136,12 +140,15 @@
 
 <div class="controls">
   <button id="run" class="primary" disabled>Run</button>
+  <div class="stepper">
   <button id="step" disabled>Step</button>
-  <select id="size" aria-label="Requests per step">
+  <label for="size">Step size</label>
+  <select id="size">
     <option value="1">1 request</option>
     <option value="100">100 requests</option>
     <option value="10000">10,000 requests</option>
   </select>
+  </div>
   <button id="reset" disabled>Reset</button>
   <button id="openReport" disabled>Report</button>
   <div class="progress">
