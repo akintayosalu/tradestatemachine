@@ -7,13 +7,24 @@ replays the benchmark's 1M-request workload (`bench/workload.cpp`, seed 42).
 - **Place an order:** a limit or market order goes into the engine immediately.
 - **Report:** appears when the workload finishes; can be downloaded as text.
 
-## Build
+## Run it
+
+On a Mac, from the root of this repository (needs [Homebrew](https://brew.sh)):
 
 ```
-brew install emscripten      # once
-make viz                     # then open build/viz/index.html (no server needed)
-make viz-check               # compare with the native engine (needs node)
+brew install emscripten      # once: the C++ to WebAssembly compiler
+make viz                     # build (the first time takes longer)
+open build/viz/index.html    # open it in your browser; no server needed
 ```
+
+Then, on the page:
+
+1. Press **Run** to replay all 1M requests, or **Step** to go a few at a time.
+2. Place your own order whenever you like; the result shows under **Execute**.
+3. Read the report when the run finishes. **Reset** starts again.
+
+After changing the engine or `viz/`, run `make viz` again and reload the page.
+`make viz-check` compares the browser build with the native engine (needs node).
 
 To host it, serve the two files `build/viz/index.html` and `build/viz/engine.js`
 from any static host.

@@ -27,10 +27,11 @@
   button, input, select { font: inherit; color: var(--ink); background: var(--panel);
                           border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
   button { cursor: pointer; }
-  button:disabled { opacity: .45; cursor: default; }
+  button:disabled, input:disabled { opacity: .45; cursor: default; }
   button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
   :focus-visible { outline: 2px solid var(--bid); outline-offset: 1px; }
 
+  .howto { margin: 10px 0 0; padding-left: 20px; }
   .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0; }
   .controls button { min-width: 72px; }
   .progress { flex: 1 1 260px; display: flex; gap: 10px; align-items: center; }
@@ -70,8 +71,11 @@
   th:first-child, td:first-child { text-align: left; }
   .trades { height: 376px; overflow: hidden; }
   pre { margin: 6px 0 0; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap;
-        overflow-wrap: anywhere; height: 108px; overflow: auto; }
-  .wide { margin-top: 14px; }
+        overflow-wrap: anywhere; max-height: 180px; overflow: auto; }
+  #last { margin-bottom: 14px; padding: 10px 14px; }
+  #last.running { visibility: hidden; }  /* keeps its space, so the book doesn't jump */
+  summary { cursor: pointer; }
+  #orderResult { grid-column: 1 / -1; margin: 0; min-height: 41px; }
 
   #report { margin-bottom: 14px; }
   #report .top { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
@@ -93,6 +97,11 @@
 <header>
   <h1>Matching engine visualizer</h1>
   <p class="muted">A C++20 limit order book running in your browser on 1,000,000 simulated requests.</p>
+  <ol class="howto">
+    <li>Press <b>Run</b> to replay every request, or <b>Step</b> to go a few at a time and watch the book change.</li>
+    <li>Place your own order at any point: fill in the form and press <b>Execute</b>.</li>
+    <li>When all requests are done, a report appears at the top. Press <b>Reset</b> to start again.</li>
+  </ol>
 </header>
 
 <div class="controls">
@@ -110,6 +119,11 @@
   </div>
 </div>
 <p id="error" role="alert" hidden></p>
+
+<details id="last" class="panel">
+  <summary><b>Last request</b> <code id="lastRequest"></code> <span id="lastOutcome"></span></summary>
+  <pre id="lastReports" tabindex="0" aria-label="Engine output for this request"></pre>
+</details>
 
 <section id="report" class="panel" aria-live="polite" hidden>
   <div class="top">
@@ -151,6 +165,7 @@
         <label>Price (ticks)<input id="px" type="number" min="1" max="1000000000" step="1" value="10000" required></label>
         <label>Quantity<input id="qty" type="number" min="1" max="1000000000" step="1" value="50" required></label>
         <button id="execute" class="primary" disabled>Execute</button>
+        <p id="orderResult" role="status"></p>
       </form>
     </section>
     <section class="panel">
@@ -161,12 +176,6 @@
     </section>
   </div>
 </main>
-
-<section class="panel wide">
-  <h2 id="lastTitle">Last request</h2>
-  <code id="lastRequest">None yet</code>
-  <pre id="lastReports" tabindex="0" aria-label="Engine output for this request"></pre>
-</section>
 
 <script src="engine.js"></script>
 <script>
@@ -193,6 +202,38 @@ function row(cells) {
   const tr = el("tr");
   tr.append(...cells.map((c) => el("td", c)));
   return tr;
+}
+
+// "TRADE tradeId=1 px=10100" -> { kind: "TRADE", tradeId: "1", px: "10100" }
+function parse(line) {
+  const [kind, ...pairs] = line.split(" ");
+  return { kind, ...Object.fromEntries(pairs.map((pair) => pair.split("="))) };
+}
+
+// What the engine did with a request, in one plain sentence.
+function outcome(requestLine, reports) {
+  const request = parse(requestLine);
+  const lines = reports.trim().split("\n").map(parse);
+  const reject = lines.find((l) => l.kind === "REJECT");
+  if (reject) return `Rejected: ${reject.reason}`;
+  if (request.kind === "CANCEL") return "Cancelled";
+
+  const final = lines.findLast((l) => l.kind === "STATE" && l.clOrdId === request.clOrdId);
+  if (!final) return "No result";
+  const trades = lines.filter((l) => l.kind === "TRADE");
+  const traded = trades.reduce((sum, t) => sum + Number(t.qty), 0);
+  const prices = trades.map((t) => Number(t.px));
+  const low = Math.min(...prices), high = Math.max(...prices);
+  const at = low === high ? `at ${low}` : `at ${low} to ${high}`;
+
+  if (final.state === "Filled") return `Filled ${fmt(traded)} ${at}`;
+  if (final.state === "Cancelled") {  // a market order that ran out of orders to match
+    const wanted = request.side === "Buy" ? "sell" : "buy";
+    return traded ? `Filled ${fmt(traded)} of ${fmt(Number(request.qty))} ${at}, rest cancelled: no more ${wanted} orders`
+                  : `Cancelled: no ${wanted} orders to match`;
+  }
+  const rest = `${fmt(Number(final.remaining))} at ${request.px}`;
+  return traded ? `Filled ${fmt(traded)} ${at}, resting in the book: ${rest}` : `Resting in the book: ${rest}`;
 }
 
 function levelRow([px, qty, orders], isBid) {
@@ -229,8 +270,10 @@ function render() {
   $("trades").replaceChildren(...s.recentTrades.map((t) =>
     row([(t.buy ? "Buy" : "Sell") + (t.manual ? " (you)" : ""), t.px, fmt(t.qty)])));
 
-  $("lastRequest").textContent = s.lastRequest || "None yet";
-  $("lastReports").textContent = s.lastReports;
+  $("last").classList.toggle("running", running);
+  $("lastRequest").textContent = s.lastRequest;
+  $("lastOutcome").textContent = s.lastRequest ? "→ " + outcome(s.lastRequest, s.lastReports) : "none yet";
+  $("lastReports").textContent = s.lastReports || "The engine's output for each request appears here.";
 
   $("error").hidden = !s.bug;
   if (s.bug) $("error").textContent = "The engine hit an internal bug and stopped. Press Reset to start again.";
@@ -291,6 +334,7 @@ $("step").onclick = () => { call("viz_step", "number", Number($("size").value));
 $("reset").onclick = () => {
   running = false;
   maxQty = 1;
+  $("orderResult").textContent = "";
   call("viz_reset", null, REQUESTS);
   render();
 };
@@ -301,6 +345,7 @@ $("order").onsubmit = (event) => {
   call("viz_submit", null, Number($("side").value === "Buy"), Number(market),
        market ? 0 : Number($("px").value), Number($("qty").value));
   render();
+  $("orderResult").textContent = outcome(state.lastRequest, state.lastReports);
 };
 $("download").onclick = () => {
   const lines = ["Matching engine run report", reportNote(), "",
