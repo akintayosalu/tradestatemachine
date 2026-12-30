@@ -26,8 +26,11 @@ Then, on the page:
 After changing the engine or `viz/`, run `make viz` again and reload the page.
 `make viz-check` compares the browser build with the native engine (needs node).
 
-To host it, serve the two files `build/viz/index.html` and `build/viz/engine.js`
-from any static host.
+## Hosting
+
+Live at <https://engine.akintayosalu.com>, on GitHub Pages. Every push to `main`
+runs the tests and `make viz-check`, then publishes `index.html` and `engine.js`
+if they pass (`.github/workflows/visualizer.yml`).
 
 ## How it works
 

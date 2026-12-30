@@ -1,0 +1,64 @@
+# Test the engine and build the visualizer on every push; publish it to
+# GitHub Pages (https://engine.akintayosalu.com) from main, only if all checks pass.
+# Actions and tools are pinned to exact commits; the comments give the versions.
+name: visualizer
+
+on:
+  push:
+    branches: [main, visualizer]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Engine tests
+        run: make -j4 test
+
+      - name: Install Emscripten
+        run: |
+          git clone -q https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          cd "$RUNNER_TEMP/emsdk"
+          git checkout -q 5ae2b4675db7bf3f066f9b2c74f6e45837e2c0dd # 7.0.5
+          ./emsdk install 7.0.5
+          ./emsdk activate 7.0.5
+          echo "$RUNNER_TEMP/emsdk" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/emsdk/upstream/emscripten" >> "$GITHUB_PATH"
+
+      - name: Build the page and compare it with the native engine
+        run: make viz viz-check
+
+      - name: Collect the two files to publish
+        run: |
+          mkdir site
+          cp build/viz/index.html build/viz/engine.js site/
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
