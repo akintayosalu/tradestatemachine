@@ -74,6 +74,7 @@ make                 # build build/debug/app
 make test            # run the tests        (make test FILTER=match: for a subset)
 make test-asan       # tests under AddressSanitizer + UBSan
 make bench           # release-build benchmark
+make viz             # browser visualizer    (needs Emscripten)
 ./build/debug/app tests/data/golden_basic.in md.log   # reports to stdout, market data to md.log
 ```
 
@@ -83,6 +84,7 @@ make bench           # release-build benchmark
 include/engine/   headers (types, state machine, order, book, store, matching, engine)
 src/              implementation + main.cpp
 tests/            tests and golden files      bench/   benchmark
+viz/              browser visualizer: replay 1M requests, place orders (viz/README.md)
 docs/             design, I/O format, state machine, benchmarks, glossary
 ```
 

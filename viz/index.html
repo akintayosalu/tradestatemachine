@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matching engine visualizer</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f9f9f9; --panel: #ffffff; --ink: #191919; --muted: #666666; --line: #e7e7e7;
+    --bid: #2a78d6; --ask: #e34948; --accent: #191919; --on-accent: #ffffff; --warn: #dc3c3d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b0b0b; --panel: #191919; --ink: #efefef; --muted: #9c9c9c; --line: #303030;
+      --bid: #3987e5; --ask: #e66767; --accent: #efefef; --on-accent: #191919; --warn: #eb6263;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0 auto; max-width: 1180px; padding: 18px; background: var(--bg); color: var(--ink);
+         font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 14px; margin: 0 0 10px; }
+  p { margin: 2px 0 0; }
+  .muted { color: var(--muted); }
+  button, input, select { font: inherit; color: var(--ink); background: var(--panel);
+                          border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+  button { cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--bid); outline-offset: 1px; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0; }
+  .controls button { min-width: 72px; }
+  .progress { flex: 1 1 260px; display: flex; gap: 10px; align-items: center; }
+  progress { flex: 1; height: 6px; accent-color: var(--ink); }
+  #count { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; min-width: 0; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; }
+  .side { display: grid; gap: 14px; align-content: start; min-width: 0; }
+
+  .bookhead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin-bottom: 8px; }
+  .bookhead h2 { margin: 0; }
+  .book { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; font-variant-numeric: tabular-nums; }
+  .book h3 { font-size: 13px; margin: 0 0 6px; display: flex; align-items: center; gap: 6px; }
+  .book h3::before { content: ""; width: 10px; height: 10px; border-radius: 2px; background: var(--c); }
+  .bids { --c: var(--bid); } .asks { --c: var(--ask); }
+  .bids h3 { justify-content: flex-end; padding-right: 6px; } .asks h3 { padding-left: 6px; }
+  .cols, .row { display: grid; gap: 6px; align-items: center; height: 22px; }
+  .bids .cols, .bids .row { grid-template-columns: 44px 62px minmax(0, 1fr) 54px; text-align: right; }
+  .asks .cols, .asks .row { grid-template-columns: 54px minmax(0, 1fr) 62px 44px; }
+  .cols { font-size: 12px; color: var(--muted); }
+  .row:hover { background: var(--bg); }
+  .rows { min-height: 550px; }
+  .bar { height: 14px; background: var(--c); min-width: 2px; }
+  .bids .bar { justify-self: end; border-radius: 4px 0 0 4px; }
+  .asks .bar { border-radius: 0 4px 4px 0; }
+  .px { font-weight: 600; }
+  .bids .px { padding-right: 6px; } .asks .px { padding-left: 6px; }
+
+  form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
+  form input, form select { width: 100%; }
+  form button { grid-column: 1 / -1; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { font-size: 12px; font-weight: 500; color: var(--muted); }
+  th, td { text-align: right; padding: 2px 0; }
+  th:first-child, td:first-child { text-align: left; }
+  .trades { height: 376px; overflow: hidden; }
+  pre { margin: 6px 0 0; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap;
+        overflow-wrap: anywhere; height: 108px; overflow: auto; }
+  .wide { margin-top: 14px; }
+
+  #report { margin-bottom: 14px; }
+  #report .top { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 20px; margin: 12px 0; }
+  .stats dt { font-size: 12px; color: var(--muted); }
+  .stats dd { margin: 0; font-size: 18px; font-weight: 600; }
+  #reasons { max-width: 360px; }
+  code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+  #error { color: var(--warn); }
+  @media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 560px) {
+    .bids .cols, .bids .row { grid-template-columns: 58px minmax(0, 1fr) 50px; }
+    .asks .cols, .asks .row { grid-template-columns: 50px minmax(0, 1fr) 58px; }
+    .orders { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Matching engine visualizer</h1>
+  <p class="muted">A C++20 limit order book running in your browser on 1,000,000 simulated requests.</p>
+</header>
+
+<div class="controls">
+  <button id="run" class="primary" disabled>Run</button>
+  <button id="step" disabled>Step</button>
+  <select id="size" aria-label="Requests per step">
+    <option value="1">1 request</option>
+    <option value="100">100 requests</option>
+    <option value="10000">10,000 requests</option>
+  </select>
+  <button id="reset" disabled>Reset</button>
+  <div class="progress">
+    <progress id="progress" max="1" value="0" aria-label="Requests processed"></progress>
+    <span id="count" class="muted">Loading the engine…</span>
+  </div>
+</div>
+<p id="error" role="alert" hidden></p>
+
+<section id="report" class="panel" aria-live="polite" hidden>
+  <div class="top">
+    <div><h2>Run report</h2><p id="reportNote" class="muted"></p></div>
+    <button id="download">Download</button>
+  </div>
+  <dl id="stats" class="stats"></dl>
+  <table id="reasons"><thead><tr><th>Reject reason</th><th>Count</th></tr></thead><tbody></tbody></table>
+  <p class="muted" style="margin-top:12px">Output fingerprint <code id="fingerprint"></code>: a hash of every
+    execution report. The same requests always give the same fingerprint.</p>
+</section>
+
+<main>
+  <section class="panel">
+    <div class="bookhead">
+      <h2>Order book</h2>
+      <span id="top" class="muted"></span>
+    </div>
+    <div class="book">
+      <div class="bids">
+        <h3>Buy orders (bids)</h3>
+        <div class="cols"><span class="orders">Orders</span><span>Qty</span><span></span><span class="px">Price</span></div>
+        <div id="bids" class="rows"></div>
+      </div>
+      <div class="asks">
+        <h3>Sell orders (asks)</h3>
+        <div class="cols"><span class="px">Price</span><span></span><span>Qty</span><span class="orders">Orders</span></div>
+        <div id="asks" class="rows"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="side">
+    <section class="panel">
+      <h2>Place an order</h2>
+      <form id="order">
+        <label>Side<select id="side"><option>Buy</option><option>Sell</option></select></label>
+        <label>Type<select id="type"><option>Limit</option><option>Market</option></select></label>
+        <label>Price (ticks)<input id="px" type="number" min="1" max="1000000000" step="1" value="10000" required></label>
+        <label>Quantity<input id="qty" type="number" min="1" max="1000000000" step="1" value="50" required></label>
+        <button id="execute" class="primary" disabled>Execute</button>
+      </form>
+    </section>
+    <section class="panel">
+      <h2>Recent trades</h2>
+      <div class="trades">
+        <table><thead><tr><th>Taker</th><th>Price</th><th>Qty</th></tr></thead><tbody id="trades"></tbody></table>
+      </div>
+    </section>
+  </div>
+</main>
+
+<section class="panel wide">
+  <h2 id="lastTitle">Last request</h2>
+  <code id="lastRequest">None yet</code>
+  <pre id="lastReports" tabindex="0" aria-label="Engine output for this request"></pre>
+</section>
+
+<script src="engine.js"></script>
+<script>
+const REQUESTS = 1_000_000;
+const LEVELS = 25;        // price levels shown per side
+const FRAME_MS = 12;      // engine time per screen update during a run
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => n.toLocaleString("en-US");
+
+let engine, state;
+let running = false;
+let maxQty = 1;           // bar scale: only grows within a run, so bars don't jump around
+
+const call = (name, returns, ...args) => engine.ccall(name, returns, args.map(() => "number"), args);
+
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function row(cells) {
+  const tr = el("tr");
+  tr.append(...cells.map((c) => el("td", c)));
+  return tr;
+}
+
+function levelRow([px, qty, orders], isBid) {
+  const node = el("div", undefined, "row");
+  node.title = `${isBid ? "Buy" : "Sell"} ${fmt(px)}: ${fmt(qty)} in ${fmt(orders)} order${orders === 1 ? "" : "s"}`;
+  const bar = el("span", undefined, "bar");
+  bar.style.width = `${(100 * qty) / maxQty}%`;
+  const cells = [el("span", px, "px"), bar, el("span", fmt(qty)), el("span", fmt(orders), "orders muted")];
+  node.append(...(isBid ? cells.reverse() : cells));
+  return node;
+}
+
+function render() {
+  state = JSON.parse(call("viz_snapshot", "string", LEVELS));
+  const s = state;
+  const finished = s.processed === s.total;
+
+  $("progress").value = s.processed / s.total;
+  $("count").textContent = `${fmt(s.processed)} / ${fmt(s.total)} requests`;
+  $("run").textContent = running ? "Pause" : "Run";
+  $("run").disabled = finished || s.bug;
+  $("step").disabled = running || finished || s.bug;
+  $("reset").disabled = false;
+  $("execute").disabled = s.bug;
+
+  maxQty = Math.max(maxQty, ...s.bids.map((l) => l[1]), ...s.asks.map((l) => l[1]));
+  $("bids").replaceChildren(...s.bids.map((l) => levelRow(l, true)));
+  $("asks").replaceChildren(...s.asks.map((l) => levelRow(l, false)));
+  const bid = s.bids[0]?.[0], ask = s.asks[0]?.[0];
+  $("top").textContent = `Best bid ${bid ?? "none"} · best ask ${ask ?? "none"}` +
+    (bid !== undefined && ask !== undefined ? ` · spread ${ask - bid}` : "") +
+    ` · ${fmt(s.resting)} resting orders`;
+
+  $("trades").replaceChildren(...s.recentTrades.map((t) =>
+    row([(t.buy ? "Buy" : "Sell") + (t.manual ? " (you)" : ""), t.px, fmt(t.qty)])));
+
+  $("lastRequest").textContent = s.lastRequest || "None yet";
+  $("lastReports").textContent = s.lastReports;
+
+  $("error").hidden = !s.bug;
+  if (s.bug) $("error").textContent = "The engine hit an internal bug and stopped. Press Reset to start again.";
+
+  $("report").hidden = !finished;
+  if (finished) renderReport();
+}
+
+function reportRows() {
+  const s = state;
+  return [
+    ["Requests", fmt(s.processed)],
+    ["Your orders", fmt(s.manual)],
+    ["Accepted new/replace", fmt(s.accepted)],
+    ["Rejected", fmt(s.rejected)],
+    ["Trades", fmt(s.trades)],
+    ["Volume traded", fmt(s.volume)],
+    ["Best bid", String(s.bids[0]?.[0] ?? "none")],
+    ["Best ask", String(s.asks[0]?.[0] ?? "none")],
+    ["Orders left in book", fmt(s.resting)],
+    ["Price levels (bid / ask)", `${s.bidLevels} / ${s.askLevels}`],
+  ];
+}
+
+const reportNote = () => state.manual
+  ? "Modified run: your orders are included, so results differ from the standard workload."
+  : "Standard run: the simulated workload only.";
+
+function renderReport() {
+  $("reportNote").textContent = reportNote();
+  $("stats").replaceChildren(...reportRows().map(([k, v]) => {
+    const item = el("div");
+    item.append(el("dt", k), el("dd", v));
+    return item;
+  }));
+  $("reasons").tBodies[0].replaceChildren(
+    ...Object.entries(state.rejectReasons).map(([reason, n]) => row([reason, fmt(n)])));
+  $("fingerprint").textContent = state.fingerprint;
+}
+
+function frame() {
+  if (!running) return;
+  const end = performance.now() + FRAME_MS;
+  let done;
+  do { done = call("viz_step", "number", 500); } while (done > 0 && performance.now() < end);
+  if (done < 500) running = false;
+  render();
+  if (state.processed === state.total) running = false;
+  if (running) requestAnimationFrame(frame);
+}
+
+$("run").onclick = () => {
+  running = !running;
+  render();
+  if (running) requestAnimationFrame(frame);
+};
+$("step").onclick = () => { call("viz_step", "number", Number($("size").value)); render(); };
+$("reset").onclick = () => {
+  running = false;
+  maxQty = 1;
+  call("viz_reset", null, REQUESTS);
+  render();
+};
+$("type").onchange = () => { $("px").disabled = $("type").value === "Market"; };
+$("order").onsubmit = (event) => {
+  event.preventDefault();
+  const market = $("type").value === "Market";
+  call("viz_submit", null, Number($("side").value === "Buy"), Number(market),
+       market ? 0 : Number($("px").value), Number($("qty").value));
+  render();
+};
+$("download").onclick = () => {
+  const lines = ["Matching engine run report", reportNote(), "",
+    ...reportRows().map(([k, v]) => `${k}: ${v}`), "", "Rejects by reason:",
+    ...Object.entries(state.rejectReasons).map(([r, n]) => `  ${r}: ${fmt(n)}`), "",
+    `Output fingerprint: ${state.fingerprint}`, ""];
+  const link = el("a");
+  link.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/plain" }));
+  link.download = "run-report.txt";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+
+createEngine().then((module) => {
+  engine = module;
+  call("viz_reset", null, REQUESTS);
+  render();
+}).catch((error) => {
+  $("count").textContent = "";
+  $("error").hidden = false;
+  $("error").textContent = `The engine failed to load: ${error.message ?? error}`;
+});
+</script>
+</body>
+</html>

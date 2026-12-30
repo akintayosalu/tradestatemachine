@@ -9,6 +9,8 @@
 #   make test-list       list test names
 #   make test-asan       run tests with AddressSanitizer + UBSan (BUILD=asan)
 #   make bench           build and run the benchmark (always BUILD=release)
+#   make viz             build the browser visualizer (needs Emscripten; viz/README.md)
+#   make viz-check       check it against the native engine (also needs node)
 #   make clean           remove build output
 #
 # Layout:
@@ -63,7 +65,7 @@ TEST_OBJS    := $(TEST_SRCS:%.cpp=$(OBJ_DIR)/%.o)
 BENCH_OBJS   := $(BENCH_SRCS:%.cpp=$(OBJ_DIR)/%.o)
 DEPS         := $(APP_MAIN_OBJ:.o=.d) $(LIB_OBJS:.o=.d) $(TEST_OBJS:.o=.d) $(BENCH_OBJS:.o=.d)
 
-.PHONY: all run release test test-list test-asan bench bench-run clean FORCE
+.PHONY: all run release test test-list test-asan bench bench-run viz viz-check clean FORCE
 
 all: $(APP_BIN)
 
@@ -127,6 +129,38 @@ bench:
 
 bench-run: $(BENCH_BIN)
 	./$(BENCH_BIN) $(ARGS)
+
+# Visualizer: the engine compiled to WebAssembly, plus one HTML page. The
+# engine code is unchanged; everything specific to the page is in viz/.
+VIZ_OUT   := build/viz
+VIZ_SRCS  := $(LIB_SRCS) $(BENCH_DIR)/workload.cpp viz/session.cpp
+VIZ_DEPS  := $(VIZ_SRCS) $(shell find $(INC_DIR) $(BENCH_DIR) viz -name '*.hpp' 2>/dev/null)
+VIZ_FLAGS := -std=c++20 -O3 -Wall -Wextra -Wpedantic -I$(INC_DIR) -I$(BENCH_DIR) -Iviz
+
+viz: $(VIZ_OUT)/engine.js $(VIZ_OUT)/index.html
+	@echo "built: open $(VIZ_OUT)/index.html"
+
+# SINGLE_FILE puts the WebAssembly inside engine.js, so the page also works
+# when opened straight from disk, with no web server.
+# -include: book.hpp and store.hpp use std::unordered_map without including it,
+# which Apple's library forgives and Emscripten's doesn't.
+$(VIZ_OUT)/engine.js: $(VIZ_DEPS) viz/wasm.cpp
+	@mkdir -p $(@D)
+	em++ $(VIZ_FLAGS) -include unordered_map -Wno-missing-designated-field-initializers $(VIZ_SRCS) viz/wasm.cpp -o $@ -sSINGLE_FILE -sMODULARIZE \
+	  -sEXPORT_NAME=createEngine -sALLOW_MEMORY_GROWTH -sENVIRONMENT=web,node \
+	  -sEXPORTED_RUNTIME_METHODS=ccall
+
+$(VIZ_OUT)/index.html: viz/index.html
+	@mkdir -p $(@D)
+	cp $< $@
+
+$(VIZ_OUT)/check: $(VIZ_DEPS) viz/check.cpp
+	@mkdir -p $(@D)
+	$(CXX) $(VIZ_FLAGS) $(VIZ_SRCS) viz/check.cpp -o $@
+
+viz-check: $(VIZ_OUT)/check $(VIZ_OUT)/engine.js
+	./$(VIZ_OUT)/check > $(VIZ_OUT)/native.json
+	node viz/check.mjs $(VIZ_OUT)
 
 clean:
 	rm -rf build
